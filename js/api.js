@@ -72,20 +72,28 @@ function normalize(loc, mj, wj) {
   const md = mj.daily || {}, wd = wj.daily || {};
   const off = mj.utc_offset_seconds ?? wj.utc_offset_seconds ?? 0;
 
+  const rawHourly = {
+    wave: [...(mh.wave_height || [])],
+    wavePer: [...(mh.wave_period || [])],
+    swell: [...(mh.swell_wave_height || [])],
+    sst: [...(mh.sea_surface_temperature || [])]
+  };
+
   const out = {
     loc, timezone: mj.timezone || wj.timezone || "auto", utcOffset: off,
     time: wh.time || mh.time || [],   // orari in fuso locale della località
+    rawHourly,
     hourly: {
-      wave: mh.wave_height || [],
+      wave: [...(mh.wave_height || [])],
       waveDir: mh.wave_direction || [],
-      wavePer: mh.wave_period || [],
+      wavePer: [...(mh.wave_period || [])],
       windWaveH: mh.wind_wave_height || [],
       windWaveDir: mh.wind_wave_direction || [],
       windWavePer: mh.wind_wave_period || [],
-      swell: mh.swell_wave_height || [],
+      swell: [...(mh.swell_wave_height || [])],
       swellDir: mh.swell_wave_direction || [],
       swellPer: mh.swell_wave_period || [],
-      sst: mh.sea_surface_temperature || [],
+      sst: [...(mh.sea_surface_temperature || [])],
       wind: wh.wind_speed_10m || [],
       gust: wh.wind_gusts_10m || [],
       windDir: wh.wind_direction_10m || [],
@@ -107,26 +115,25 @@ function normalize(loc, mj, wj) {
     }
   };
 
-  // "adesso" nel fuso della località: gli orari dell'API sono in locale
   const nowIso = new Date(Date.now() + off * 1000).toISOString().slice(0, 13);
   const idx = nowIndex(out.time, nowIso);
   out.nowIdx = idx;
   out.cur = {
-    wave:      val(out.hourly.wave, idx),
-    waveDir:   val(out.hourly.waveDir, idx),
-    wavePer:   val(out.hourly.wavePer, idx),
-    windWaveH: val(out.hourly.windWaveH, idx),
+    wave:        val(out.hourly.wave, idx),
+    waveDir:     val(out.hourly.waveDir, idx),
+    wavePer:     val(out.hourly.wavePer, idx),
+    windWaveH:   val(out.hourly.windWaveH, idx),
     windWaveDir: val(out.hourly.windWaveDir, idx),
     windWavePer: val(out.hourly.windWavePer, idx),
-    swell:     val(out.hourly.swell, idx),
-    swellDir:  val(out.hourly.swellDir, idx),
-    swellPer:  val(out.hourly.swellPer, idx),
-    sst:       val(out.hourly.sst, idx),
-    wind:      val(out.hourly.wind, idx),
-    gust:      val(out.hourly.gust, idx),
-    windDir:   val(out.hourly.windDir, idx),
-    temp:      val(out.hourly.temp, idx),
-    code:      val(wh.weather_code, idx)
+    swell:       val(out.hourly.swell, idx),
+    swellDir:    val(out.hourly.swellDir, idx),
+    swellPer:    val(out.hourly.swellPer, idx),
+    sst:         val(out.hourly.sst, idx),
+    wind:        val(out.hourly.wind, idx),
+    gust:        val(out.hourly.gust, idx),
+    windDir:     val(out.hourly.windDir, idx),
+    temp:        val(out.hourly.temp, idx),
+    code:        val(wh.weather_code, idx)
   };
 
   fillGaps(out.hourly.wave);
@@ -137,21 +144,26 @@ function normalize(loc, mj, wj) {
   return out;
 }
 
-/* indice dell'orario più vicino a "adesso" che abbia un valore non nullo */
+function parseIsoUtcMs(iso) {
+  const [d, t = "00:00"] = String(iso || "").split("T");
+  const [Y, M, D] = d.split("-").map(Number);
+  const [h, m = 0] = t.split(":").map(Number);
+  return Date.UTC(Y, (M || 1) - 1, D || 1, h || 0, m || 0);
+}
+
+/* indice dell'orario più vicino a "adesso" */
 function nowIndex(times, nowIso) {
   if (!times || !times.length) return null;
-  const target = nowIso.slice(0, 13); // YYYY-MM-DDTHH
-  let exact = times.findIndex(t => t.slice(0, 13) === target);
-  if (exact === -1) {
-    // nearest by hour distance, same day first
-    let bd = Infinity, bi = -1;
-    for (let i = 0; i < times.length; i++) {
-      const d = Math.abs((new Date(times[i]).getTime()) - (new Date(target + ":00").getTime()));
-      if (d < bd) { bd = d; bi = i; }
-    }
-    exact = bi;
+  const target = nowIso.slice(0, 13);
+  const exact = times.findIndex(t => t.slice(0, 13) === target);
+  if (exact !== -1) return exact;
+  const targetMs = parseIsoUtcMs(target + ":00");
+  let bd = Infinity, bi = -1;
+  for (let i = 0; i < times.length; i++) {
+    const d = Math.abs(parseIsoUtcMs(times[i]) - targetMs);
+    if (d < bd) { bd = d; bi = i; }
   }
-  return exact;
+  return bi;
 }
 
 function val(arr, i) {
@@ -174,13 +186,11 @@ function fillGaps(a) {
   }
 }
 
-/* ---------- rilevamento dell'orientamento della costa ----------
-   Analizza una griglia 5×5 di elevazione attorno al punto: quote alte = terra,
-   basse = mare. Stima la direzione della riva e l'attendibilità della stima. */
+/* ---------- rilevamento dell'orientamento della costa ---------- */
 export async function detectCoast(lat, lon) {
   const r = COAST_RADIUS_DEG;
   const lats = [], lons = [];
-  for (let j = 2; j >= -2; j--)          // riga 0 = più a nord
+  for (let j = 2; j >= -2; j--)
     for (let i = -2; i <= 2; i++) {
       lats.push((lat + j * r).toFixed(4));
       lons.push((lon + i * r).toFixed(4));
@@ -196,16 +206,14 @@ export async function detectCoast(lat, lon) {
   if (e.length < 25) return { reliability: 0, shoreDeg: null, incidence: null };
 
   const E = (row, col) => e[row * 5 + col];
-
-  // per ognuna delle 16 direzioni: frazione di terra in anelli di distanza 1 e 2
   const DIRS = [];
   for (let d = 0; d < 360; d += 22.5) DIRS.push(d);
   const land = DIRS.map(deg => {
     const rad = deg * Math.PI / 180;
     let s = 0, n = 0;
     for (const step of [1, 2]) {
-      const rr = Math.round(Math.sin(rad) * step);   // verso nord = righe negative
-      const cc = Math.round(Math.cos(rad) * step);   // verso est = colonne positive
+      const rr = Math.round(Math.sin(rad) * step);
+      const cc = Math.round(Math.cos(rad) * step);
       const row = 2 - rr, col = 2 + cc;
       if (row < 0 || row > 4 || col < 0 || col > 4) continue;
       n++;
@@ -214,22 +222,20 @@ export async function detectCoast(lat, lon) {
     return n ? s / n : 0;
   });
 
-  // vettore medio della terra: da dove viene, in media, la terraferma
   let vx = 0, vy = 0, tot = 0;
   DIRS.forEach((d, i) => {
     const w = land[i];
     const rad = d * Math.PI / 180;
     vx += Math.sin(rad) * w; vy += Math.cos(rad) * w; tot += w;
   });
-  const reliability = Math.max(0, Math.min(1, tot / 6)); // serve terra sufficiente attorno
+  const reliability = Math.max(0, Math.min(1, tot / 6));
   if (reliability < 0.2) return { reliability, shoreDeg: null, incidence: null };
 
   const landFrom = (Math.atan2(vx, vy) * 180 / Math.PI + 360) % 360;
-  const shoreDeg = (landFrom + 90) % 180; // direzione della riva, 0..180
+  const shoreDeg = (landFrom + 90) % 180;
   return { reliability, shoreDeg, incidence: null };
 }
 
-/* incidenza dell'onda sulla riva: 1 = frontale, 0 = parallela */
 export function incidenceOf(waveDirDeg, shoreDeg) {
   if (waveDirDeg === null || waveDirDeg === undefined ||
       shoreDeg === null || shoreDeg === undefined) return null;
@@ -237,5 +243,4 @@ export function incidenceOf(waveDirDeg, shoreDeg) {
   return Math.abs(Math.cos(a * Math.PI / 180));
 }
 
-/* ---------- aggiornamento automatico a pagina aperta ---------- */
 export const AUTO_REFRESH_MS = REFRESH_MIN * 60 * 1000;

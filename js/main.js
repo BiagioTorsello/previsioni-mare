@@ -1,13 +1,13 @@
 /* Cablaggio generale: avvio, scelta della località, aggiornamento dati,
    slider della giornata, confronto, link condivisibile, refresh automatico. */
 
-import { DEFAULT_LOC, AUTO_REFRESH_MS } from "./config.js";
+import { DEFAULT_LOC } from "./config.js";
 import { state } from "./state.js";
-import { store, slugify } from "./utils.js";
+import { store } from "./utils.js";
 import { initTheme } from "./theme.js";
 import { fetchSea, AUTO_REFRESH_MS as ARM } from "./api.js";
 import { initGeocode } from "./geocode-bootstrap.js";
-import { initFavorites, setCurrentLoc, currentLoc, getFavs, add, isFav, renderFavorites, inviteIfShared } from "./favorites.js";
+import { initFavorites, setCurrentLoc, currentLoc, getFavs, renderFavorites, inviteIfShared } from "./favorites.js";
 import { getNote } from "./notes.js";
 import { analyseCoast } from "./coast.js";
 import { fetchPhotos } from "./photos.js";
@@ -65,7 +65,7 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
     state.data = D;
 
     // avviso se il punto sembra a terra (mare nullo ovunque)
-    const allNull = (D.hourly.wave || []).every(v => v === null || v === undefined);
+    const allNull = (D.rawHourly?.wave ?? D.hourly.wave ?? []).every(v => v === null || v === undefined);
     if (allNull) {
       $("heroNote").textContent =
         "Il modello non riporta valori di mare in questo punto: sembra a terra o troppo interno. Prova una località vicina alla costa.";
@@ -77,6 +77,7 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
 
     // costa: analisi asincrona, poi aggiorna solo la frase
     analyseCoast(loc, D.cur.waveDir).then(c => {
+      state.coast = c;
       cacheCoastPhrase(c.phrase);
       document.dispatchEvent(new CustomEvent("coastready"));
     }).catch(() => { cacheCoastPhrase(""); });
@@ -87,12 +88,15 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
     document.dispatchEvent(new CustomEvent("locloaded", { detail: { loc } }));
 
     // scarica in silenzio i dati delle altre località salvate per il confronto
-    window.__cmpData = window.__cmpData || {};
-    window.__cmpData[loc.id] = D;
+    state.comparing[loc.id] = D;
+    window.__cmpData = state.comparing;
     for (const f of getFavs()) {
-      if (f.id === loc.id || window.__cmpData[f.id]) continue;
-      fetchSea(f).then(d => { window.__cmpData[f.id] = d; buildCompare(); })
-                 .catch(() => {});
+      if (f.id === loc.id || state.comparing[f.id]) continue;
+      fetchSea(f).then(d => {
+        state.comparing[f.id] = d;
+        window.__cmpData = state.comparing;
+        buildCompare();
+      }).catch(() => {});
     }
     buildCompare();
   } catch (e) {
@@ -160,8 +164,8 @@ async function start() {
   initSticky();
   initSlider();
   initFavorites();
-  initGeocode();
-  initNotesBridge();
+  await initGeocode();
+  await initNotesBridge();
   renderFavorites();
 
   document.addEventListener("locchosen", e => {
@@ -182,8 +186,9 @@ async function start() {
 }
 
 /* la nota vive in notes.js; qui solo il bridge di inizializzazione */
-function initNotesBridge() {
-  import("./notes.js").then(m => m.initNotes());
+async function initNotesBridge() {
+  const m = await import("./notes.js");
+  m.initNotes();
 }
 function coastPhrase() {
   const say = $("coastSay");

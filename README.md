@@ -1,73 +1,167 @@
-# Il Mare Adesso
+# 🌊 Il Mare Adesso
 
-Previsioni del mare, onde, vento e cielo per la località che vuoi. Gratis, senza
-registrazione, senza server: tutto gira nella pagina e usa le API gratuite di
-Open-Meteo (Marine, Weather, Geocoding, Elevation) più Wikipedia/Wikimedia Commons
-per le foto.
+**Il mare, le onde e il vento. Tutto quello che vuoi sapere sulle condizioni marine, in un'unica pagina.**
 
-## Struttura
+Il Mare Adesso è una piccola applicazione web gratuita che permette di consultare le previsioni del mare, le condizioni del vento e del cielo per qualsiasi località.
 
-```
+Nessuna registrazione, nessun account e nessun server da gestire: tutto funziona direttamente nel browser, utilizzando le API gratuite di [Open-Meteo](https://open-meteo.com/) e i contenuti fotografici di Wikipedia e Wikimedia Commons.
+
+## ✨ Funzionalità
+
+- 🌊 **Previsioni marine:** altezza, periodo e direzione delle onde.
+- 💨 **Vento:** velocità, raffiche e direzione.
+- ☀️ **Condizioni meteo:** informazioni sul cielo e sulle condizioni atmosferiche.
+- 📍 **Ricerca località:** ricerca geografica con suggerimenti.
+- ⭐ **Preferiti:** possibilità di salvare le località direttamente nel browser.
+- 🖼️ **Fotografie:** immagini delle località provenienti da Wikipedia e Wikimedia Commons, con relativa attribuzione.
+- 📝 **Note personali:** una nota associata a ciascuna località.
+- 🧭 **Incidenza delle onde sulla costa:** una stima dell'orientamento dell'onda rispetto alla conformazione della costa.
+- 🌓 **Tema chiaro e scuro:** interfaccia personalizzabile, con tema chiaro predefinito.
+- 🔄 **Aggiornamento automatico:** le previsioni vengono aggiornate ogni 30 minuti se la pagina rimane aperta.
+
+## 🛠️ Tecnologie e API
+
+Il progetto utilizza esclusivamente servizi accessibili gratuitamente:
+
+| Servizio | Utilizzo |
+|---|---|
+| Open-Meteo Marine API | Dati e previsioni marine |
+| Open-Meteo Weather API | Dati meteorologici |
+| Open-Meteo Geocoding API | Ricerca delle località |
+| Open-Meteo Elevation API | Dati altimetrici del terreno |
+| Wikipedia / Wikimedia Commons | Fotografie e informazioni sulle località |
+
+Non è necessario configurare chiavi API o servizi backend.
+
+## 📁 Struttura del progetto
+
+```text
 previsioni-mare/
-├── index.html               la pagina (markup)
-├── css/style.css            stile, temi chiaro e scuro
+│
+├── index.html                 # Struttura HTML della pagina
+│
+├── css/
+│   └── style.css              # Stili e temi chiaro/scuro
+│
 ├── js/
-│   ├── config.js            endpoint, località predefinita, scale
-│   ├── state.js             stato condiviso
-│   ├── utils.js             formattazione, quadranti, frasi, storage
-│   ├── api.js               UNICO modulo che chiama la rete
-│   ├── theme.js             tema chiaro/scuro (chiaro di default)
-│   ├── geocode.js           ricerca località con suggerimenti
-│   ├── favorites.js         località salvate nel browser
-│   ├── photos.js            foto della località (Wikipedia/Commons)
-│   ├── notes.js             nota personale legata alla località
-│   ├── coast.js             frase sull'incidenza dell'onda sulla costa
-│   ├── render.js            UNICO modulo che scrive nella pagina
-│   └── main.js              cablaggio: eventi, avvio, refresh
-└── README.md
+│   ├── config.js              # Endpoint, località predefinita e scale
+│   ├── state.js               # Stato condiviso dell'applicazione
+│   ├── utils.js               # Formattazione, quadranti e funzioni utili
+│   ├── api.js                 # Unico modulo che comunica con le API
+│   ├── theme.js               # Gestione del tema
+│   ├── geocode-bootstrap.js   # Caricamento lazy della ricerca
+│   ├── geocode.js             # Ricerca località e suggerimenti
+│   ├── favorites.js           # Gestione delle località preferite
+│   ├── photos.js              # Recupero delle fotografie
+│   ├── notes.js               # Note personali per località
+│   ├── coast.js               # Stima dell'incidenza delle onde sulla costa
+│   ├── render.js              # Unico modulo che aggiorna la pagina
+│   └── main.js                # Avvio, eventi e aggiornamenti
+│
+└── README.md                  # Documentazione del progetto
 ```
 
-Regole di ogniamento: `api.js` è l'unico che parla con la rete, `render.js` l'unico
-che tocca la pagina, `main.js` solo collega. Per cambiare il punto di partenza o le
-scale: `js/config.js`.
+### Architettura
 
-## Pubblicazione su GitHub Pages
+Il progetto segue una struttura modulare, con responsabilità ben separate:
 
-1. Crea un repository pubblico (`previsioni-mare`) e carica tutti i file e le cartelle
-   mantenendo la struttura sopra (su GitHub web: *Add file → Create new file*; scrivendo
-   `css/style.css` come nome della cartella le directory si creano da sole).
-2. *Settings → Pages → Build and deployment*: Source **Deploy from a branch**,
-   branch `main`, cartella **/ (root)** → *Save*.
-3. Il sito sarà a `https://TUOUTENTE.github.io/previsioni-mare/`.
+- **`api.js`** è l'unico modulo autorizzato a effettuare richieste di rete.
+- **`render.js`** è l'unico modulo che modifica il DOM e aggiorna l'interfaccia.
+- **`main.js`** si occupa esclusivamente di collegare i moduli, gestire gli eventi e coordinare l'avvio e gli aggiornamenti.
 
-Niente workflow, niente permessi da concedere: la pagina interroga le API in diretta
-ad ogni visita e si autoaggiorna ogni 30 minuti se resta aperta.
+Questa organizzazione rende il codice più semplice da leggere, mantenere e modificare.
 
-## Test in locale
+Per cambiare la località iniziale o personalizzare le scale utilizzate nell'applicazione, è sufficiente intervenire su:
 
-I moduli ES (`type="module"`) funzionano da `https://` e da un server locale, ma alcuni
-browser li bloccano se la pagina è aperta con doppio clic (`file://`). In quel caso:
-
+```text
+js/config.js
 ```
+
+## 🚀 Pubblicazione su GitHub Pages
+
+Il progetto può essere pubblicato gratuitamente tramite GitHub Pages, senza configurare server o workflow aggiuntivi.
+
+### 1. Crea il repository
+
+- Accedi a [GitHub](https://github.com/).
+- Crea un nuovo repository pubblico chiamato `previsioni-mare`.
+- Carica tutti i file e le cartelle mantenendo esattamente la struttura indicata sopra.
+
+Puoi creare i file direttamente dall'interfaccia web di GitHub tramite **Add file → Create new file**. Inserendo, ad esempio, `css/style.css` come nome del file, GitHub creerà automaticamente la cartella necessaria.
+
+### 2. Attiva GitHub Pages
+
+Nel repository:
+
+1. Apri **Settings → Pages**.
+2. Nella sezione **Build and deployment**, seleziona `Deploy from a branch`.
+3. Scegli il branch `main`.
+4. Seleziona la cartella `/ (root)`.
+5. Premi **Save**.
+
+### 3. Visita il sito
+
+Dopo la pubblicazione, il sito sarà disponibile all'indirizzo:
+
+```text
+https://TUOUTENTE.github.io/previsioni-mare/
+```
+
+Sostituisci `TUOUTENTE` con il tuo username GitHub.
+
+Non sono necessari workflow, permessi aggiuntivi o configurazioni backend: le richieste alle API vengono effettuate direttamente dal browser di chi visita la pagina.
+
+## 💻 Esecuzione in locale
+
+Il progetto utilizza moduli JavaScript ES (`type="module"`).
+
+Per questo motivo, alcuni browser potrebbero bloccare il caricamento dei moduli se la pagina viene aperta direttamente tramite `file://`.
+
+Per eseguire correttamente il progetto in locale, apri un terminale nella cartella principale e avvia un semplice server Python:
+
+```bash
 python -m http.server 8000
 ```
 
-nella cartella del progetto, poi apri `http://localhost:8000`. Oppure pubblica
-direttamente e guarda il sito su GitHub Pages.
+Successivamente, apri il browser all'indirizzo:
 
-## Onestà delle stime
+**http://localhost:8000**
 
-- I valori sono di modello a griglia (celle di qualche km): parlano del mare al largo,
-  non della spiaggia.
-- L'incidenza dell'onda sulla costa è stimata automaticamente dalla geometria del
-  terreno attorno al punto: quando la stima non è affidabile la frase resta generica.
-- Le maree non sono incluse: nel Mediterraneo l'escursione è di pochi centimetri e
-  Open-Meteo non le fornisce.
-- Le foto provengono da Wikipedia e Wikimedia Commons con attribuzione in ogni
-  didascalia; se per una località non ve ne sono, la fascia non appare.
+In alternativa, puoi pubblicare direttamente il progetto su GitHub Pages e consultarlo online.
 
-## Sicurezza
+## 📊 Attendibilità e limiti delle previsioni
 
-I dati sono stime di modello: correnti, fondale, onde riflesse e raffiche locali non
-sono rappresentati. Usa i numeri per il contesto, non come autorizzazione a entrare
-in acqua. In caso di dubbio, non entrare.
+È importante conoscere la natura dei dati utilizzati e i limiti delle stime.
+
+- **Risoluzione dei dati:** le previsioni provengono da modelli meteorologici e marini a griglia, con celle di alcuni chilometri. I valori descrivono principalmente le condizioni del mare al largo e non necessariamente quelle presenti sulla singola spiaggia.
+- **Incidenza delle onde sulla costa:** l'applicazione elabora una stima basata sulla geometria del terreno circostante. Quando i dati disponibili non consentono una valutazione sufficientemente affidabile, viene mostrata una descrizione generica.
+- **Maree:** attualmente non sono incluse. Le maree non vengono fornite dai servizi Open-Meteo utilizzati dal progetto.
+- **Fotografie:** le immagini provengono da Wikipedia e Wikimedia Commons. Le relative attribuzioni sono riportate nelle didascalie. Se non sono disponibili immagini adatte a una località, la sezione fotografica non viene visualizzata.
+
+## ⚠️ Sicurezza e responsabilità
+
+Le informazioni mostrate da Il Mare Adesso hanno finalità esclusivamente informative.
+
+I dati dei modelli non rappresentano necessariamente tutte le condizioni effettive del mare. In particolare, non vengono descritte in modo completo:
+
+- Correnti marine.
+- Caratteristiche e variazioni del fondale.
+- Onde riflesse.
+- Raffiche di vento locali.
+- Condizioni specifiche della battigia e della zona di balneazione.
+
+**Le previsioni non costituiscono una valutazione di sicurezza e non devono essere utilizzate come autorizzazione a entrare in acqua.**
+
+Prima di qualsiasi attività in mare, verifica sempre le condizioni locali e le eventuali indicazioni delle autorità competenti.
+
+In caso di dubbio, non entrare in acqua.
+
+---
+
+## 💙 Un progetto semplice, gratuito e accessibile
+
+Il Mare Adesso nasce con un obiettivo: rendere le informazioni sul mare facilmente accessibili a tutti, senza registrazioni, abbonamenti o complicazioni.
+
+Apri la pagina, scegli una località e scopri cosa succede in mare.
+
+**Buon vento e buon mare! 🌊**

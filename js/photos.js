@@ -3,10 +3,9 @@
    non appare (niente riquadri vuoti né immagini generiche). Attribuzione
    obbligatoria in ogni didascalia. */
 
-/* sorgente di una pagina Wikipedia con la sua immagine principale */
 async function wpImage(lang, title) {
   const u = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
-            `&prop=pageimages|imageinfo&piprop=original&titles=${encodeURIComponent(title)}`;
+            `&prop=info|pageimages|imageinfo&inprop=url&piprop=original&titles=${encodeURIComponent(title)}`;
   const r = await fetch(u);
   if (!r.ok) return null;
   const j = await r.json();
@@ -18,7 +17,6 @@ async function wpImage(lang, title) {
   return null;
 }
 
-/* prima voce it (poi en) per il titolo cercato */
 async function wpSearch(lang, q) {
   const u = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
             `&list=search&srlimit=1&srsearch=${encodeURIComponent(q)}`;
@@ -29,7 +27,6 @@ async function wpSearch(lang, q) {
   return hit ? hit.title : null;
 }
 
-/* immagini da Wikimedia Commons per parole chiave (autore + pagina dai metadati) */
 async function commons(q, limit = 4) {
   const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*` +
             `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=${limit}` +
@@ -60,7 +57,6 @@ function strip(html) {
   return (d.textContent || "").trim().slice(0, 60);
 }
 
-/* cache per non bussare due volte alla stessa località */
 const cache = new Map();
 
 export async function fetchPhotos(loc) {
@@ -70,13 +66,11 @@ export async function fetchPhotos(loc) {
 
   const found = [];
   try {
-    // 1) voce Wikipedia it della località: foto principale
     const tIt = await wpSearch("it", loc.name);
     if (tIt) {
       const im = await wpImage("it", tIt);
       if (im) found.push({ src: im.src, credit: "Wikipedia (CC BY-SA)", page: im.page });
     }
-    // 2) riserva: voce inglese
     if (!found.length && /\S/.test(loc.name)) {
       const tEn = await wpSearch("en", loc.name + " " + (loc.country || ""));
       if (tEn) {
@@ -84,7 +78,6 @@ export async function fetchPhotos(loc) {
         if (im) found.push({ src: im.src, credit: "Wikipedia (CC BY-SA)", page: im.page });
       }
     }
-    // 3) Commons con parole chiave geografiche
     const kw = `${loc.name} ${loc.admin1 || ""} coast`.trim();
     const cs = await commons(kw, 4);
     for (const c of cs) {

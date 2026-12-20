@@ -56,8 +56,8 @@ export function gustEffect(kn) {
 /* frase sulla temperatura dell'acqua */
 export function sstEffect(t) {
   if (t === null) return "";
-  if (t < 14) return "fredda: serve la muta, per proprio bene";
-  if (t < 18) return "fresca: ci sta una muta, non un bagno";
+  if (t < 14) return "fredda: meglio la muta";
+  if (t < 18) return "fresca: ci sta una muta, non un bagno lungo";
   if (t < 23) return "gradevole: si sta in acqua volentieri";
   return "calda come una piscina";
 }
@@ -66,7 +66,7 @@ export function sstEffect(t) {
 export function airEffect(ta, ts) {
   if (ta === null) return "";
   if (ts !== null && ta < ts) return "più fresca dell'acqua: dà freschetta al ritorno";
-  if (ts !== null && ta > ts) return "più calda dell'acqua: si stia in spiaggia";
+  if (ts !== null && ta > ts) return "più calda dell'acqua: si sta in spiaggia";
   return "allineata al mare: nessuno shock termico";
 }
 
@@ -141,7 +141,7 @@ export const store = {
 
 export function slugify(s) {
   return String(s || "").toLowerCase()
-    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     .slice(0, 40) || "loc";
 }

@@ -141,7 +141,7 @@ function countUp(el, target, decimals = 1, suffix = "") {
   })(start);
 }
 
-/* ================= RENDEROGGI ================= */
+/* ================= RENDER OGGI ================= */
 export function renderToday(D, hour) {
   const h = hour === null || hour === undefined ? D.nowIdx : hour;
   const i = clamp(h, 0, D.time.length - 1);
@@ -233,13 +233,19 @@ export function renderSky(D, i) {
     $("skyMoon").textContent = `${m.icon} ${m.name}`;
     $("skyMoonSay").textContent = m.illum != null ? `${m.illum}% illuminata` : "";
 
-    // barra della luce rimasta (in fuso locale della località)
-    const nowLoc = Date.now() + D.utcOffset * 1000;
-    const srMs = new Date(sr + "Z").getTime() - new Date(sr).getTimezoneOffset() * 60000;
-    const ssMs = new Date(ss + "Z").getTime() - new Date(ss).getTimezoneOffset() * 60000;
-    const k = clamp((ssMs - nowLoc) / (ssMs - srMs), 0, 1);
+    // barra della luce rimasta (in fuso locale della località, senza dipendere dal browser)
+    const toLocalSec = iso => {
+      const [d, t] = iso.split("T");
+      const [Y, M, Dd] = d.split("-").map(Number);
+      const [h, m] = t.split(":").map(Number);
+      return Date.UTC(Y, M - 1, Dd, h, m) / 1000 - (D.utcOffset || 0);
+    };
+    const nowSec = Date.now() / 1000;
+    const srSec = toLocalSec(sr);
+    const ssSec = toLocalSec(ss);
+    const k = clamp((ssSec - nowSec) / (ssSec - srSec), 0, 1);
     $("lightfill").style.width = (k * 100).toFixed(0) + "%";
-    const left = Math.round((ssMs - nowLoc) / 60000);
+    const left = Math.round((ssSec - nowSec) / 60);
     $("lightnote").textContent = left <= 0
       ? "Il sole è già tramontato: luce di luna."
       : `Restano circa ${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m di luce.`;
@@ -304,8 +310,6 @@ function drawChart(d, best) {
   const W = 720, H = 260, pl = 42, pr = 46, pt = 18, pb = 30;
   const iw = W - pl - pr, ih = H - pt - pb, n = d.time.length;
   const x = i => pl + i * iw / (n - 1);
-  const yW = v => pt + ih - (v / 3.5) * ih;
-  const yK = v => pt + ih - (v / 60) * ih;
   const vW = d.waveMax.map(v => Number(v) || 0);
   const vK = d.gustMax.map(v => Number(v) || 0);
   const wMax = Math.max(...vW), kMax = Math.max(...vK);
@@ -335,7 +339,6 @@ function drawChart(d, best) {
     s += `<text x="${x(i)}" y="${H - 8}" fill="var(--muted)" font-size="11"
           text-anchor="middle">${fmtDate(t)}${mark}</text>`;
   });
-  // etichette assi vento a destra
   for (let g = 0; g <= kMax + 8; g += 20) {
     const yy = yScaleK(g);
     s += `<text x="${W - pr + 6}" y="${yy + 4}" fill="var(--muted)" font-size="10">${g} kn</text>`;
@@ -363,9 +366,12 @@ export function renderDetails(D) {
 /* ================= CONFRONTO ================= */
 export async function renderCompare(cands, notesGetter) {
   const selA = $("cmpA"), selB = $("cmpB");
+  const prevA = selA.value, prevB = selB.value;
   const opts = cands.map(l => `<option value="${l.id}">${l.label}</option>`).join("");
   selA.innerHTML = opts; selB.innerHTML = opts;
-  if (cands.length > 1) selB.selectedIndex = 1;
+  if (prevA && cands.some(c => c.id === prevA)) selA.value = prevA;
+  if (prevB && cands.some(c => c.id === prevB)) selB.value = prevB;
+  else if (cands.length > 1) selB.selectedIndex = 1;
 
   const build = async () => {
     const a = cands.find(l => l.id === selA.value);
@@ -373,20 +379,19 @@ export async function renderCompare(cands, notesGetter) {
     if (!a || !b) return;
     const grid = $("cmpGrid"), verdict = $("verdict"), notes = $("cmpNotes");
 
-    // usa i dati già scaricati quando disponibili; altrimenti scarica al volo
     const dataA = window.__cmpData && window.__cmpData[a.id] ? window.__cmpData[a.id] : null;
     const dataB = window.__cmpData && window.__cmpData[b.id] ? window.__cmpData[b.id] : null;
     if (!dataA || !dataB) {
       grid.innerHTML = `<p class="note">Caricamento dati per il confronto…</p>`;
-      return; // main.js fornisce i dati e richiama il confronto
+      return;
     }
 
     const dA = dataA.daily, dB = dataB.daily;
     const rows = [
-      { who: "Onda",    va: dA.waveMax, vb: dB.waveMax, unit: " m",  lowerBetter: true,  dec: 1 },
-      { who: "Vento",   va: dA.windMax, vb: dB.windMax, unit: " kn", lowerBetter: true,  dec: 0 },
-      { who: "Raffiche",va: dA.gustMax, vb: dB.gustMax, unit: " kn", lowerBetter: true,  dec: 0 },
-      { who: "Acqua",   va: null,       vb: null,       unit: "",    lowerBetter: null,  dec: 1, curA: dataA.cur.sst, curB: dataB.cur.sst }
+      { who: "Onda",     va: dA.waveMax, vb: dB.waveMax, unit: " m",  lowerBetter: true,  dec: 1 },
+      { who: "Vento",    va: dA.windMax, vb: dB.windMax, unit: " kn", lowerBetter: true,  dec: 0 },
+      { who: "Raffiche", va: dA.gustMax, vb: dB.gustMax, unit: " kn", lowerBetter: true,  dec: 0 },
+      { who: "Acqua",    va: null,       vb: null,       unit: "",    lowerBetter: null,  dec: 1, curA: dataA.cur.sst, curB: dataB.cur.sst }
     ];
 
     grid.innerHTML = rows.map(r => {
@@ -404,7 +409,6 @@ export async function renderCompare(cands, notesGetter) {
           <div class="val">${winner.name}</div></div>` : ""}`;
     }).join("");
 
-    // verdetto semplice: conta vittorie
     verdict.innerHTML = `<b>In pratica:</b> vedi i valori affiancati: minore onda e vento = giorno più comodo.`;
     if (notesGetter) {
       const na = notesGetter(a.id), nb = notesGetter(b.id);

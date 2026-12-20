@@ -1,4 +1,4 @@
-/* Località salvate nel browser (localStorage), chiavi stable per id.
+/* Località salvate nel browser (localStorage), chiavi stabili per id.
    Include l'invito "salva anche tu questa località" per chi apre un link condiviso. */
 
 import { store, slugify } from "./utils.js";
@@ -15,7 +15,8 @@ export function initFavorites() {
     if (!chip) return;
     if (chip.classList.contains("add")) {
       const cur = currentLoc();
-      if (cur && !isFav(cur.id)) { add(cur); renderFavorites(); }
+      const id = cur && (cur.id || slugify(cur.label || cur.name));
+      if (cur && id && !isFav(id)) { add({ ...cur, id }); renderFavorites(); }
       return;
     }
     if (e.target.classList.contains("x")) {
@@ -37,10 +38,11 @@ export function currentLoc() { return window.__currentLoc || null; }
 export function setCurrentLoc(loc) { window.__currentLoc = loc; }
 
 export function add(loc) {
-  if (!loc || !loc.id) return;
-  if (!isFav(loc.id)) {
+  if (!loc) return;
+  const id = loc.id || slugify(loc.label || loc.name);
+  if (!isFav(id)) {
     favs.push({
-      id: loc.id || slugify(loc.label),
+      id,
       name: loc.name,
       label: loc.label,
       lat: loc.lat,
@@ -61,15 +63,16 @@ export function remove(id) {
 export function inviteIfShared(loc) {
   const slot = document.getElementById("inviteSlot");
   if (!slot) return;
-  if (!loc || isFav(loc.id) || !isFreshFromUrl(loc)) { slot.innerHTML = ""; return; }
+  const id = loc && (loc.id || slugify(loc.label || loc.name));
+  if (!loc || !id || isFav(id) || !isFreshFromUrl(loc)) { slot.innerHTML = ""; return; }
   slot.innerHTML =
     `<button class="chipf invite" data-invite="1">⭐ questa località ti è stata condivisa: salvala tra le tue</button>`;
   slot.querySelector("button").addEventListener("click", () => {
-    add(loc); renderFavorites(); slot.innerHTML = "";
+    add({ ...loc, id }); renderFavorites(); slot.innerHTML = "";
   });
 }
 
-function isFreshFromUrl(loc) {
+function isFreshFromUrl() {
   return new URLSearchParams(location.search).has("loc");
 }
 
@@ -80,8 +83,9 @@ export function renderFavorites() {
   let html = "";
   const seen = new Set();
   if (cur) {
-    seen.add(cur.id);
-    html += `<button class="chipf active" data-id="${cur.id}">${cur.label}</button>`;
+    const curId = cur.id || slugify(cur.label || cur.name);
+    seen.add(curId);
+    html += `<button class="chipf active" data-id="${curId}">${cur.label}</button>`;
   }
   for (const f of favs) {
     if (seen.has(f.id)) continue;
