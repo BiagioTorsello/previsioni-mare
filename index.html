@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Il Mare Adesso · previsioni del mare per la località che vuoi</title>
+<meta name="description" content="Previsioni del mare, onde, vento e cielo per la località che vuoi. Dati Open-Meteo, gratis e senza registrazione.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7fa8'/%3E%3Cpath d='M4 20c3-3 5-3 8 0s5 3 8 0 5-3 8 0' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M4 26c3-3 5-3 8 0s5 3 8 0 5-3 8 0' stroke='%23fff' stroke-opacity='.55' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta property="og:title" content="Il Mare Adesso">
+<meta property="og:description" content="Previsioni del mare per la località che vuoi: onde, vento, cielo. Dati Open-Meteo.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="sticky" id="sticky">
+  <span class="t">🌊 Il Mare Adesso</span><span class="sep">·</span>
+  <span id="stkPlace">…</span><span class="sep">·</span>
+  <span><span class="n" id="stkWave">—</span></span><span class="sep">·</span>
+  <span id="stkState">…</span>
+</div>
+
+<div class="toast" id="toast">Link copiato: chi lo apre vedrà il mare di questa località</div>
+
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <div>
+      <h1>🌊 Il Mare Adesso</h1>
+      <p>previsioni del mare per la località che vuoi · dati Open-Meteo</p>
+    </div>
+    <div class="acts">
+      <button class="share-btn" id="btnShare" title="Copia il link a questa località">🔗 copia link</button>
+      <button class="theme-btn" id="btnTheme" title="Cambia tema chiaro o scuro">☀️</button>
+    </div>
+  </div>
+</header>
+
+<div class="searchbar">
+  <input type="text" id="searchInput" autocomplete="off"
+         placeholder="Cerca una località… (es. Santa Maria di Leuca, Mondello, Palermo)">
+  <button id="searchBtn">Cerca</button>
+  <div class="suggest" id="suggest"></div>
+</div>
+
+<div class="favbar" id="favbar"></div>
+<div class="invitebar" id="inviteSlot"></div>
+
+<nav class="tabs">
+  <button class="tab active" data-pane="today">Oggi</button>
+  <button class="tab" data-pane="week">Settimana</button>
+  <button class="tab" data-pane="detail">Dettagli</button>
+</nav>
+
+<!-- ================= OGGI ================= -->
+<section class="pane show" id="pane-today">
+
+  <div class="card hero">
+    <p class="place" id="placeLine">caricamento…</p>
+    <div class="big"><span class="n" id="bigNum">—</span><span class="u">m &nbsp;altezza onda</span></div>
+    <span class="pill mid" id="heroPill">…</span>
+
+    <svg class="heroscene" id="scene" viewBox="0 0 600 170" preserveAspectRatio="none"
+         role="img" aria-label="Illustrazione animata del mare attuale"></svg>
+    <p class="heronote" id="heroNote"></p>
+
+    <div class="timeslider">
+      <div class="lab"><span>Riavvolgi la giornata</span><b id="slLab">ore --:--</b></div>
+      <input type="range" id="hourSlider" min="0" max="23" step="1" value="12" aria-label="Ora della giornata">
+      <div class="hint">Trascina per vedere come cresce il mare ora per ora: la scena e i numeri seguono.
+      Se non lo tocchi per qualche secondo, torna da solo al presente.</div>
+    </div>
+  </div>
+
+  <!-- nota personale in evidenza (visibile solo se scritta) -->
+  <div class="card usernote-card" id="usernoteShow" style="display:none">
+    <div class="usernote">
+      <span class="ico">📝</span>
+      <div class="txt" id="usernoteTxt"></div>
+    </div>
+  </div>
+
+  <!-- fascia foto: la card sparisce se non ci sono foto -->
+  <div class="card" id="photosCard" style="display:none">
+    <h2>La località in foto</h2>
+    <div class="photo-strip" id="photos"></div>
+    <p class="note">Foto liberamente riutilizzabili da Wikipedia e Wikimedia Commons, con autore e licenza
+    sempre indicati. Se per una località non ve ne sono, questa fascia non appare.</p>
+  </div>
+
+  <div class="card">
+    <h2>Il mare in dettaglio</h2>
+    <div class="grid">
+
+      <div class="tile" id="tileWave">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>
+          <div class="lbl">Onda</div>
+          <button class="qbtn" data-why="w-wave">?</button>
+        </div>
+        <div class="v" id="tWave">—</div>
+        <div class="bar"><i></i><b></b></div>
+        <div class="say" id="tWaveSay"></div>
+        <div class="why" id="w-wave"><b>Cosa significa:</b> è la media delle onde più alte. Una singola onda può
+        arrivare al doppio: con 2&nbsp;m di media, qualche cresta sfiorerà i 4&nbsp;m. La barra mostra dove ti trovi
+        tra «piatto» (0) e «mar grosso» (4&nbsp;m).</div>
+      </div>
+
+      <div class="tile" id="tilePer">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <div class="lbl">Ritmo delle onde</div>
+          <button class="qbtn" data-why="w-per">?</button>
+        </div>
+        <div class="v" id="tPer">—</div>
+        <div class="bar"><i></i><b></b></div>
+        <div class="say" id="tPerSay"></div>
+        <div class="why" id="w-per"><b>Cosa significa:</b> è il tempo tra un'onda e l'altra. Ogni 3–5 secondi = onda
+        corta e fastidiosa, creata dal vento di qui. Ogni 10+ secondi = onda lunga e potente arrivata da lontano.
+        Più cresce la barra, più «peso» ha ogni onda.</div>
+      </div>
+
+      <div class="tile" id="tileWind">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h13M3 7h9M3 17h9"/><path d="M19 8l3 4-3 4"/></svg>
+          <div class="lbl">Vento</div>
+          <button class="qbtn" data-why="w-wind">?</button>
+        </div>
+        <div class="v" id="tWind">—</div>
+        <div class="bar"><i></i><b></b></div>
+        <div class="say" id="tWindSay"></div>
+        <div class="why" id="w-wind"><b>Cosa significa:</b> la velocità media del vento. Sopra i 27 nodi si parla di
+        «vento forte»: il mare si imbianca e le ondulazioni diventano onda vera.</div>
+      </div>
+
+      <div class="tile" id="tileGust">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h9M3 13h6M3 18h9"/><path d="M16 6c2 2 5 2 5 6s-3 4-5 6"/></svg>
+          <div class="lbl">Raffiche</div>
+          <button class="qbtn" data-why="w-gust">?</button>
+        </div>
+        <div class="v" id="tGust">—</div>
+        <div class="bar"><i></i><b></b></div>
+        <div class="say" id="tGustSay"></div>
+        <div class="why" id="w-gust"><b>Cosa significa:</b> il picco istantaneo del vento, quasi il doppio della media.
+        In spiaggia, tra scogli ed edifici, le raffiche possono essere ancora più forti e improvvise di quelle del modello.</div>
+      </div>
+
+      <div class="tile" id="tileDir">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" opacity=".35"/><path d="M12 3a9 9 0 0 1 0 18" fill="currentColor" opacity=".3"/></svg>
+          <div class="lbl">Onde da</div>
+          <button class="qbtn" data-why="w-dir">?</button>
+        </div>
+        <div class="v" id="tDir">—</div>
+        <div class="say" id="coastSay"></div>
+        <div class="why" id="w-dir"><b>Cosa significa:</b> la direzione indica <i>da dove</i> arrivano le onde, non dove
+        vanno. La frase sotto ti dice come incontrano la costa: la diagonale della riva è calcolata automaticamente
+        dalla forma della terra attorno al punto, quindi vale per qualsiasi località cerchi.</div>
+      </div>
+
+      <div class="tile" id="tileSwell">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c3-3 5-3 8 0s5 3 8 0"/><path d="M2 17c3-3 5-3 8 0s5 3 8 0" opacity=".5"/></svg>
+          <div class="lbl">Onda lunga da lontano (swell)</div>
+          <button class="qbtn" data-why="w-swell">?</button>
+        </div>
+        <div class="v" id="tSwell">—</div>
+        <div class="say" id="tSwellSay"></div>
+        <div class="why" id="w-swell"><b>Cosa significa:</b> lo swell è l'onda «viaggiatrice», nata da un vento lontano
+        anche di mille chilometri: arriva ordinata e lenta, spesso con cielo sereno.</div>
+      </div>
+
+      <div class="tile" id="tileSST">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v13"/><path d="M8 6a4 4 0 0 1 8 0"/><circle cx="12" cy="18" r="3"/></svg>
+          <div class="lbl">Acqua</div>
+          <button class="qbtn" data-why="w-sst">?</button>
+        </div>
+        <div class="v" id="tSST">—</div>
+        <div class="bar"><i></i><b></b></div>
+        <div class="say" id="tSSTSay"></div>
+        <div class="why" id="w-sst"><b>Cosa significa:</b> temperatura della superficie del mare. Sotto i 18&nbsp;°C un
+        bagno prolungato senza muta diventa difficile.</div>
+      </div>
+
+      <div class="tile" id="tileAir">
+        <div class="top">
+          <svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.5 4.5l2 2M17.5 17.5l2 2M19.5 4.5l-2 2M6.5 17.5l-2 2"/></svg>
+          <div class="lbl">Aria</div>
+          <button class="qbtn" data-why="w-air">?</button>
+        </div>
+        <div class="v" id="tAir">—</div>
+        <div class="say" id="tAirSay"></div>
+        <div class="why" id="w-air"><b>Cosa significa:</b> quando l'aria è più fredda dell'acqua, uscire bagnati dal
+        mare dà una bella sensazione di freddo: è l'effetto del vento sul corpo bagnato. Vestiti di conseguenza al ritorno.</div>
+      </div>
+
+    </div>
+    <p class="note" id="metNote"></p>
+  </div>
+
+  <!-- modulo della nota personale -->
+  <div class="card notecard">
+    <div class="row">
+      <h2 style="margin:0">📝 La tua nota su questa località</h2>
+      <span class="savedmsg" id="noteSaved"></span>
+    </div>
+    <textarea id="noteBox" placeholder="Scrivi qui ciò che sai di questo posto: dove entra l'onda, il vento che gira la sera, il fondale…"></textarea>
+    <button class="save" id="noteSave">Salva nota</button>
+    <p class="note">La nota resta nel tuo browser (localStorage), associata a questa località.
+    Se scritta, appare sempre sotto la scena e nel confronto tra località.</p>
+  </div>
+
+  <div class="card">
+    <h2>Cielo di oggi</h2>
+    <div class="grid">
+      <div class="tile"><div class="lbl">Cielo</div><div class="v" id="skyDay">—</div><div class="say" id="skyDaySay"></div></div>
+      <div class="tile"><div class="lbl">🌅 Alba</div><div class="v" id="skySunrise">—</div><div class="say">il sole risale il cielo</div></div>
+      <div class="tile">
+        <div class="lbl">🌇 Tramonto</div><div class="v" id="skySunset">—</div><div class="say" id="skyDayLen"></div>
+        <div class="lightbar"><i id="lightfill" style="width:0"></i></div>
+        <div class="note" style="font-size:.72rem" id="lightnote"></div>
+      </div>
+      <div class="tile"><div class="lbl">🌙 Luna</div><div class="v" id="skyMoon">—</div><div class="say" id="skyMoonSay"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SETTIMANA ================= -->
+<section class="pane" id="pane-week">
+  <div class="card best" id="bestCard"></div>
+  <div class="card">
+    <h2>Prossimi 7 giorni: onde e vento</h2>
+    <div class="chartbox"><svg id="chartWeek" viewBox="0 0 720 260"></svg></div>
+    <div class="legend">
+      <span><span class="dot" style="background:#2e93bd"></span>Onde (m, massima giornaliera)</span>
+      <span><span class="dot" style="background:#e0a13a"></span>Vento (kn, massimo giornaliero)</span>
+    </div>
+    <p class="note" id="chartNote"></p>
+  </div>
+  <div class="card">
+    <h2>Meteogramma giornaliero</h2>
+    <div class="grid" id="meteoGrid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Quale località conviene?</h2>
+    <p class="note">Scegli due località (le tue salvate più quella corrente): il sito le mette fianco a fianco così decidi dove andare. Le note che hai scritto compaiono sotto, per decidere coi dati e con la tua esperienza.</p>
+    <div class="pick2">
+      <select id="cmpA"></select>
+      <span class="vs">VS</span>
+      <select id="cmpB"></select>
+    </div>
+    <div class="cmp-grid" id="cmpGrid"></div>
+    <p class="verdict" id="verdict"></p>
+    <div class="cmp-notes" id="cmpNotes"></div>
+  </div>
+</section>
+
+<!-- ================= DETTAGLI ================= -->
+<section class="pane" id="pane-detail">
+  <div class="card">
+    <h2>Com'è fatta l'onda in questo momento</h2>
+    <p class="note">L'onda che vedi in spiaggia è quasi sempre la somma di due onde diverse. Qui sono separate:</p>
+    <div class="grid">
+      <div class="tile"><div class="lbl">Onda totale</div><div class="v" id="dTotal">—</div><div class="say">quello che misureresti a occhio</div></div>
+      <div class="tile"><div class="lbl">🌊 Onda del vento locale</div><div class="v" id="dWindWave">—</div><div class="say" id="dWindWaveSay"></div></div>
+      <div class="tile"><div class="lbl">🧭 Onda lunga da lontano (swell)</div><div class="v" id="dSwell">—</div><div class="say" id="dSwellSay"></div></div>
+      <div class="tile"><div class="lbl">🌡️ Mare</div><div class="v" id="dSST">—</div><div class="say">in superficie</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Che cosa significano i numeri</h2>
+    <dl class="gloss">
+      <dt>Altezza significativa (Hs)</dt>
+      <dd>La media del terzo delle onde più alte. È il numero che usano i mariografi: una singola onda può essere 1,5–2 volte più alta di questo valore.</dd>
+      <dt>Periodo (s)</dt>
+      <dd>I secondi tra un'onda e l'altra. È la misura della «potenza» dell'onda: corti = fastidio locale, lunghi = energia che viene da lontano.</dd>
+      <dt>Swell</dt>
+      <dd>L'onda viaggiatrice: nasce da tempeste lontane e attraversa il mare in modo ordinato. Può arrivare da cielo sereno e farsi sentire quando il vento è calato.</dd>
+      <dt>Fetch</dt>
+      <dd>Il tratto di mare libero su cui il vento ha soffiato: più è lungo, più l'onda cresce. Per questo una sciroccata che attraversa tutto il canale batte più di un vento che nasce a 10 km da te.</dd>
+      <dt>Diagonale della costa</dt>
+      <dd>L'angolo tra la direzione delle onde e l'orientamento della riva vicino al punto. Viene stimato automaticamente dalla forma della terra attorno al punto scelto e serve a dirti se l'onda entra in faccia o scorre lungo la costa.</dd>
+      <dt>Punto di campionamento</dt>
+      <dd>Il modello risponde dalla cella più vicina (larghezza di qualche km): il numero è del mare al largo, non della spiaggia. Su coste frastagliate la differenza può essere grande.</dd>
+    </dl>
+  </div>
+  <div class="card banner">
+    <h2>⚠️ Sicurezza</h2>
+    <p class="note">I dati sono stime di un modello a griglia: correnti, fondale, onde riflesse e raffiche locali non
+    sono rappresentati. Usa i numeri per il contesto, non come autorizzazione a entrare in acqua. In caso di dubbio, non entrare.</p>
+  </div>
+  <div class="card">
+    <h2>Maree</h2>
+    <p class="note">Nel Mediterraneo l'escursione è di poche decine di centimetri e Open-Meteo non fornisce tavole di
+    marea. Per i valori esatti: Istituto Idrografico della Marina / ISPRA, o un servizio dedicato.</p>
+  </div>
+</section>
+
+<footer>Dati: Open-Meteo (Marine, Weather e Geocoding API). Foto: Wikipedia / Wikimedia Commons (licenze libere, autore sempre indicato). I valori si aggiornano a ogni visita e poi ogni 30 minuti se la pagina resta aperta.</footer>
+
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
