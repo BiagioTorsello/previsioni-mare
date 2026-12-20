@@ -20,13 +20,18 @@ const $ = id => document.getElementById(id);
 
 /* ---------- località corrente: URL, memoria, default ---------- */
 function locFromUrl() {
-  const p = new URLSearchParams(location.search).get("loc");
+  const sp = new URLSearchParams(location.search);
+  const p = sp.get("loc");
   if (!p) return null;
   const saved = store.get("ma_last", null);
   const inFavs = getFavs().find(f => f.id === p);
   if (inFavs) return inFavs;
-  // il link porta un id non noto: serve almeno lat/lon, passati solo da memoria recente
   if (saved && saved.id === p) return saved;
+  const lat = Number(sp.get("lat")), lon = Number(sp.get("lon"));
+  if (!Number.isNaN(lat) && !Number.isNaN(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    const name = (sp.get("name") || p).slice(0, 80);
+    return { id: p, name, label: name, lat, lon };
+  }
   return null;
 }
 
@@ -54,40 +59,46 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
   $("bigNum").textContent = "—";
   document.querySelectorAll(".bar i").forEach(i => i.style.width = "0");
   document.querySelectorAll(".bar b").forEach(b => b.style.left = "0");
-  cacheCoastPhrase("analisi della costa in corso…");
+  cacheCoastPhrase("analisi costiera in corso…");
 
   renderFavorites();
   if (fromUrl) inviteIfShared(loc);
 
   try {
     const D = await fetchSea(loc);
-    if (seq !== loadSeq) return; // arrivata una località più recente: scarta
+    if (seq !== loadSeq) return;
     state.data = D;
 
-    // avviso se il punto sembra a terra (mare nullo ovunque)
     const allNull = (D.rawHourly?.wave ?? D.hourly.wave ?? []).every(v => v === null || v === undefined);
     if (allNull) {
       $("heroNote").textContent =
-        "Il modello non riporta valori di mare in questo punto: sembra a terra o troppo interno. Prova una località vicina alla costa.";
+        "Nessun valore marino disponibile per questo punto (possibile area interna o non coperta).";
     }
 
     renderToday(D, null);
     renderWeek(D);
     renderDetails(D);
 
-    // costa: analisi asincrona, poi aggiorna solo la frase
     analyseCoast(loc, D.cur.waveDir).then(c => {
+      if (seq !== loadSeq) return;
       state.coast = c;
       cacheCoastPhrase(c.phrase);
-      document.dispatchEvent(new CustomEvent("coastready"));
-    }).catch(() => { cacheCoastPhrase(""); });
+      document.dispatchEvent(new CustomEvent("coastready", { detail: { seq } }));
+    }).catch(() => {
+      if (seq !== loadSeq) return;
+      cacheCoastPhrase("");
+    });
 
-    // foto: asincrone, la fascia appare solo se ci sono
-    fetchPhotos(loc).then(showPhotos).catch(() => showPhotos([]));
+    fetchPhotos(loc).then(ps => {
+      if (seq !== loadSeq) return;
+      showPhotos(ps);
+    }).catch(() => {
+      if (seq !== loadSeq) return;
+      showPhotos([]);
+    });
 
     document.dispatchEvent(new CustomEvent("locloaded", { detail: { loc } }));
 
-    // scarica in silenzio i dati delle altre località salvate per il confronto
     state.comparing[loc.id] = D;
     window.__cmpData = state.comparing;
     for (const f of getFavs()) {
@@ -96,12 +107,17 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
         state.comparing[f.id] = d;
         window.__cmpData = state.comparing;
         buildCompare();
-      }).catch(() => {});
+      }).catch(() => {
+        state.comparing[f.id] = { __error: true };
+        window.__cmpData = state.comparing;
+        buildCompare();
+      });
     }
     buildCompare();
   } catch (e) {
+    if (seq !== loadSeq) return;
     $("heroNote").textContent =
-      "Non riesco a parlare con il servizio dati (Open-Meteo): riprovo tra un minuto. Controlla la connessione se continua.";
+      "Errore nel recupero dati Open-Meteo. Riprovo al prossimo ciclo.";
   }
 }
 
@@ -138,7 +154,13 @@ function initShare() {
   $("btnShare").addEventListener("click", () => {
     const loc = currentLoc();
     if (!loc) return;
-    const url = location.origin + location.pathname + "?loc=" + encodeURIComponent(loc.id);
+    const params = new URLSearchParams({
+      loc: loc.id,
+      name: loc.label || loc.name,
+      lat: String(loc.lat),
+      lon: String(loc.lon)
+    });
+    const url = location.origin + location.pathname + "?" + params.toString();
     if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
     const t = $("toast");
     t.classList.add("on");
@@ -172,7 +194,8 @@ async function start() {
     state.hour = null;
     loadLocation(e.detail);
   });
-  document.addEventListener("coastready", () => {
+  document.addEventListener("coastready", e => {
+    if (e.detail && e.detail.seq !== loadSeq) return;
     if (state.data) $("coastSay").textContent = coastPhrase();
   });
   document.addEventListener("themechange", () => Scene.setTheme());

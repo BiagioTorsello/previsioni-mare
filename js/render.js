@@ -4,7 +4,7 @@
 import { SCALE } from "./config.js";
 import {
   nf, compass, seaWord, windWord, windEffect, gustEffect, sstEffect,
-  airEffect, periodEffect, wx, moon, esc, clamp
+  airEffect, periodEffect, wx, moon, esc, safeUrl, clamp
 } from "./utils.js";
 
 const $ = id => document.getElementById(id);
@@ -14,7 +14,11 @@ const it = (v, d) => nf(v, d);
 const Scene = (function () {
   const svg = $("scene");
   const W = 600, H = 170, HOR = 100;
-  let SP = { wave: 1, period: 6, gust: 10, hour: null, rise: 7, set: 19 }, t = 0;
+  let SP = { wave: 1, period: 6, gust: 10, hour: null, rise: 7, set: 19, moonPhase: 0.5 }, t = 0;
+  let rafId = null;
+
+  const prefersReduced = () =>
+    typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function dayPhase() {
     const h = SP.hour !== null ? SP.hour : new Date().getHours() + new Date().getMinutes() / 60;
@@ -60,7 +64,26 @@ const Scene = (function () {
     return s;
   }
 
+  /* Luna SVG calcolata dalla fase 0..1 (emisfero nord) */
+  function moonSvg(cx, cy, r, phase, skyColor) {
+    const p = ((Number(phase ?? 0.5) % 1) + 1) % 1;
+    const isWaxing = p < 0.5;
+    const illum = (1 - Math.cos(2 * Math.PI * p)) / 2;
+    const rx = Math.max(0.01, Math.abs(2 * illum - 1) * r);
+    const sweepOuter = isWaxing ? 1 : 0;
+    const sweepInner = illum >= 0.5 ? (isWaxing ? 1 : 0) : (isWaxing ? 0 : 1);
+
+    let g = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#1a2c3d" opacity=".45"/>`;
+    if (illum > 0.02) {
+      const d = `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweepOuter} ${cx} ${cy + r} A ${rx} ${r} 0 0 ${sweepInner} ${cx} ${cy - r} Z`;
+      g += `<path d="${d}" fill="#eef4f8" opacity=".95"/>`;
+    }
+    g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${skyColor}" stroke-opacity=".18" stroke-width="1"/>`;
+    return g;
+  }
+
   function draw() {
+    if (!svg) return;
     const c = skyColors(), A = amp();
     const foamOp = Math.min(0.9, (SP.wave / 4) * 0.9 + 0.1) * wf();
     let s = `<defs>
@@ -78,8 +101,7 @@ const Scene = (function () {
       s += `<circle cx="430" cy="${dy}" r="17" fill="#ff9d54" opacity=".95"/>
             <ellipse cx="430" cy="${HOR}" rx="90" ry="12" fill="#ffb877" opacity=".35"/>`;
     }
-    if (c.astro === "moon") s += `<circle cx="500" cy="34" r="14" fill="#dfe8ee" opacity=".9"/>
-                                  <circle cx="494" cy="30" r="12" fill="${c.a}"/>`;
+    if (c.astro === "moon") s += moonSvg(500, 34, 14, SP.moonPhase, c.a);
     s += `<path d="${wavePath(HOR - 8, 0.013, A * 0.55, 0)}" fill="url(#sea)" opacity=".5"/>`;
     s += `<path d="${wavePath(HOR + 16, 0.017, A * 0.8, 2.1)}" fill="url(#sea)" opacity=".75"/>`;
     s += `<path d="${wavePath(HOR + 42, 0.023, A, 4.2)}" fill="url(#sea)"/>`;
@@ -97,10 +119,35 @@ const Scene = (function () {
     svg.innerHTML = s;
   }
 
-  (function loop() { t += 0.016; draw(); requestAnimationFrame(loop); })();
+  function loop() {
+    if (document.hidden || prefersReduced()) {
+      rafId = null;
+      return;
+    }
+    t += 0.016;
+    draw();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function startLoop() {
+    if (rafId !== null || prefersReduced() || document.hidden) return;
+    rafId = requestAnimationFrame(loop);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+    } else {
+      draw();
+      startLoop();
+    }
+  });
+
+  draw();
+  startLoop();
 
   return {
-    set(o) { Object.assign(SP, o); },
+    set(o) { Object.assign(SP, o); draw(); startLoop(); },
     setTheme() { draw(); }
   };
 })();
@@ -151,51 +198,65 @@ export function renderToday(D, hour) {
         wind = at(D.hourly.wind), gust = at(D.hourly.gust),
         sst = at(D.hourly.sst), temp = at(D.hourly.temp);
 
+  const date = (D.time[i] || "").slice(0, 10);
+  const di = Math.max(0, D.daily.time.indexOf(date));
+  const moonPhase = D.daily.moon && D.daily.moon[di] != null ? D.daily.moon[di] : 0.5;
+
   // hero
   const hh = String(i).padStart(2, "0");
   $("slLab").textContent = hour === null ? `ore ${hh}:00 (presente)` : `ore ${hh}:00`;
-  $("placeLine").textContent = `${D.loc.label} · ${D.loc.lat.toFixed(3)}°N ${D.loc.lon.toFixed(3)}°E · cella modello al largo`;
+  $("placeLine").textContent = `${D.loc.label} · ${D.loc.lat.toFixed(3)}°N ${D.loc.lon.toFixed(3)}°E · cella modello`;
   if (hour === null) countUp($("bigNum"), Number(wave) || 0);
   else $("bigNum").textContent = it(wave);
   const lvl = seaWord(wave);
   const pill = $("heroPill");
-  pill.textContent = `mare ${lvl} · onde ogni ${it(wavePer)} s`;
+  pill.textContent = `mare ${lvl} · periodo ${it(wavePer)} s`;
   pill.className = "pill " + (wave < 1.25 ? "calm" : wave < 2.5 ? "mid" : "bad");
 
+  const windLbl = windWord(wind);
+  const gustNote = (gust != null && wind != null && gust >= wind + 6)
+    ? ` (raffiche fino a ${it(gust, 0)} kn)`
+    : ` (raffiche ${it(gust, 0)} kn)`;
   $("heroNote").textContent =
-    `Condizioni: mare ${lvl}, vento ${windWord(wind)} con raffiche a ${it(gust, 0)} kn.` +
-    (hour === null ? " Valori del mare al largo: in caletta l'onda percepita è minore." :
-     " Ora selezionata con lo slider: la riga sotto resta agganciata a quell'ora.");
+    `Mare ${lvl}, vento ${windLbl}${gustNote}. ` +
+    (hour === null ? "Stima al largo: sotto costa l'altezza può differire." :
+     "Simulazione oraria attiva: il riquadro cielo resta sul giorno selezionato.");
 
-  Scene.set({ wave: Number(wave) || 0, period: Number(wavePer) || 6,
-              gust: Number(gust) || 0, hour: hour === null ? null : hour,
-              rise: sunriseHour(D), set: sunsetHour(D) });
+  Scene.set({
+    wave: Number(wave) || 0,
+    period: Number(wavePer) || 6,
+    gust: Number(gust) || 0,
+    hour: hour === null ? null : hour,
+    rise: sunriseHour(D),
+    set: sunsetHour(D),
+    moonPhase
+  });
 
   // riquadri
-  setTile("tileWave", `${it(wave)} <small>m</small>`,
-          `mosso, ${Math.round(clamp(wave || 0, 0, 4) / 4 * 100)}% della scala`, "wave", wave);
-  setTile("tilePer", `ogni ${it(wavePer)} <small>s</small>`, periodEffect(wavePer), "per", wavePer);
-  setTile("tileWind", `${it(wind, 0)} <small>kn · vento ${windWord(wind)}</small>`, windEffect(wind), "wind", wind);
+  const wavePct = Math.round(clamp(Number(wave) || 0, 0, SCALE.waveMax) / SCALE.waveMax * 100);
+  setTile("tileWave", `${it(wave)} <small>m</small>`, `${lvl} · ${wavePct}% della scala`, "wave", wave);
+  setTile("tilePer", `${it(wavePer)} <small>s</small>`, periodEffect(wavePer), "per", wavePer);
+  setTile("tileWind", `${it(wind, 0)} <small>kn · ${windLbl}</small>`, windEffect(wind), "wind", wind);
   setTile("tileGust", `${it(gust, 0)} <small>kn</small>`, gustEffect(gust), "gust", gust);
 
   $("tDir").textContent = compass(at(D.hourly.waveDir));
   $("coastSay").textContent = coastPhraseCached();
 
-  setTile("tileSwell", `${it(at(D.hourly.swell))} <small>m</small>`,
-          at(D.hourly.swell) < 0.5 ? "appena percettibile: comanda il vento locale"
-                                   : "sostenuta: energia che viaggia da lontano", "wave", at(D.hourly.swell));
+  const swell = at(D.hourly.swell);
+  setTile("tileSwell", `${it(swell)} <small>m</small>`,
+          swell == null ? "" : swell < 0.5 ? "marginale rispetto al vento locale"
+                                           : "componente significativa da lontano", "wave", swell);
   setTile("tileSST", `${it(sst)} <small>°C</small>`, sstEffect(sst), "temp", sst);
   setTile("tileAir", `${it(temp)} <small>°C</small>`, airEffect(temp, sst), "temp", temp);
 
   $("metNote").textContent =
-    `Ore ${hh}:00 del modello · i valori sono del mare al largo (cella di qualche km): in caletta l'onda percepita sarà minore.`;
+    `Ore ${hh}:00 (fuso locale del modello). I valori rappresentano la cella di griglia, non il singolo tratto di riva.`;
 
   // barra appiccicosa
   $("stkPlace").textContent = D.loc.name;
   $("stkWave").textContent = `${it(wave)} m`;
-  $("stkState").textContent = `mare ${lvl}`;
+  $("stkState").textContent = lvl;
 
-  // cielo (solo valori del giorno corrente; con slider scelto restano fissi)
   renderSky(D, i);
 }
 
@@ -210,7 +271,7 @@ function sunsetHour(D) {
 
 let cachedCoast = "";
 export function cacheCoastPhrase(s) { cachedCoast = s; }
-function coastPhraseCached() { return cachedCoast || "analisi della costa in corso…"; }
+function coastPhraseCached() { return cachedCoast || "analisi costiera in corso…"; }
 
 /* ================= CIELO ================= */
 export function renderSky(D, i) {
@@ -220,7 +281,7 @@ export function renderSky(D, i) {
   const c = wx(D.daily.code[di]);
   $("skyDay").textContent = `${c.icon} ${c.word[0].toUpperCase()}${c.word.slice(1)}`;
   $("skyDaySay").textContent =
-    (D.daily.rain[di] != null && D.daily.rain[di] > 40) ? `possibile pioggia (${D.daily.rain[di]}%)` : "pioggia improbabile";
+    (D.daily.rain[di] != null && D.daily.rain[di] > 40) ? `prob. precipitazioni ${D.daily.rain[di]}%` : "precipitazioni improbabili";
 
   const sr = D.daily.sunrise[di], ss = D.daily.sunset[di];
   $("skySunrise").textContent = sr ? sr.slice(11, 16) : "—";
@@ -231,14 +292,13 @@ export function renderSky(D, i) {
 
     const m = moon(D.daily.moon[di]);
     $("skyMoon").textContent = `${m.icon} ${m.name}`;
-    $("skyMoonSay").textContent = m.illum != null ? `${m.illum}% illuminata` : "";
+    $("skyMoonSay").textContent = m.illum != null ? `illuminazione ${m.illum}%` : "";
 
-    // barra della luce rimasta (in fuso locale della località, senza dipendere dal browser)
     const toLocalSec = iso => {
       const [d, t] = iso.split("T");
       const [Y, M, Dd] = d.split("-").map(Number);
-      const [h, m] = t.split(":").map(Number);
-      return Date.UTC(Y, M - 1, Dd, h, m) / 1000 - (D.utcOffset || 0);
+      const [h, min] = t.split(":").map(Number);
+      return Date.UTC(Y, M - 1, Dd, h, min) / 1000 - (D.utcOffset || 0);
     };
     const nowSec = Date.now() / 1000;
     const srSec = toLocalSec(sr);
@@ -247,8 +307,8 @@ export function renderSky(D, i) {
     $("lightfill").style.width = (k * 100).toFixed(0) + "%";
     const left = Math.round((ssSec - nowSec) / 60);
     $("lightnote").textContent = left <= 0
-      ? "Il sole è già tramontato: luce di luna."
-      : `Restano circa ${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m di luce.`;
+      ? "Tramonto avvenuto."
+      : `Luce residua stimata: ${Math.floor(left / 60)}h ${String(left % 60).padStart(2, "0")}m.`;
   }
 }
 
@@ -256,7 +316,6 @@ export function renderSky(D, i) {
 export function renderWeek(D) {
   const d = D.daily;
 
-  // momento migliore: punteggio = onde + vento (minore = meglio)
   let best = -1, bestScore = Infinity;
   d.time.forEach((t, i) => {
     const w = d.waveMax[i], wn = d.windMax[i];
@@ -269,19 +328,16 @@ export function renderWeek(D) {
     const day = new Date(d.time[best] + "T12:00:00");
     const name = day.toLocaleDateString("it-IT", { weekday: "long" }).replace(/^./, x => x.toUpperCase());
     const num = day.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" });
-    bc.innerHTML = `<h2>🎯 Il momento migliore della settimana</h2>
-      <p><b>${name} ${num}</b> è il giorno più ospitale: onda fino a <b>${it(d.waveMax[best])} m</b>
-      e vento fino a ${it(d.windMax[best], 0)} kn.</p>
-      <p class="note">Calcolato dal sito confrontando onde e vento di tutti i giorni: il punteggio premia
-      mare basso e vento lieve. Attenzione che restano stime di modello.</p>`;
+    bc.innerHTML = `<h2>🎯 Finestra più favorevole della settimana</h2>
+      <p><b>${name} ${num}</b>: picco onde <b>${it(d.waveMax[best])} m</b>, vento fino a ${it(d.windMax[best], 0)} kn.</p>
+      <p class="note">Indice sintetico basato su onde e vento massimi giornalieri (stime di modello).</p>`;
   } else {
-    bc.innerHTML = `<h2>🎯 Il momento migliore della settimana</h2>
-      <p class="note">Dati non ancora disponibili per calcolare il giorno migliore.</p>`;
+    bc.innerHTML = `<h2>🎯 Finestra più favorevole della settimana</h2>
+      <p class="note">Dati insufficienti per il calcolo.</p>`;
   }
 
   drawChart(d, best);
 
-  // meteogramma
   $("meteoGrid").innerHTML = d.time.map((t, i) => {
     const day = new Date(t + "T12:00:00");
     const lbl = day.toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "2-digit" });
@@ -290,14 +346,13 @@ export function renderWeek(D) {
     return `<div class="tile"${isBest ? ' style="border-color:var(--good)"' : ""}>
       <div class="lbl">${lbl}${isBest ? " 🎯" : ""}</div>
       <div class="v">${c.icon} ${it(d.tMax[i], 0)}°<small>/${it(d.tMin[i], 0)}°</small></div>
-      <div class="say">onde ${it(d.waveMax[i])} m · vento ${it(d.windMax[i], 0)} kn${d.rain[i] > 40 ? " · possibili piogge" : ""}</div>
+      <div class="say">onde ${it(d.waveMax[i])} m · vento ${it(d.windMax[i], 0)} kn${d.rain[i] > 40 ? ` · pioggia ${d.rain[i]}%` : ""}</div>
     </div>`;
   }).join("");
 
   const first = d.time[0], last = d.time[d.time.length - 1];
   $("chartNote").textContent =
-    `Massimi giornalieri dal ${fmtDate(first)} al ${fmtDate(last)}. ` +
-    `Picco della settimana: ${it(Math.max(...d.waveMax.filter(v => v != null)))} m.`;
+    `Massimi giornalieri ${fmtDate(first)} – ${fmtDate(last)} · Picco onde: ${it(Math.max(...d.waveMax.filter(v => v != null)))} m.`;
 }
 
 function fmtDate(iso) {
@@ -356,10 +411,10 @@ export function renderDetails(D) {
   const share = tot > 0 ? Math.round(ww / tot * 100) : 0;
   $("dWindWave").innerHTML = `${it(ww)} <small>m</small>`;
   $("dWindWaveSay").textContent =
-    `da ${compass(cur.windWaveDir)} · ogni ${it(cur.windWavePer)} s · ${share}% del totale`;
+    `da ${compass(cur.windWaveDir)} · ${it(cur.windWavePer)} s · ${share}% del totale`;
   $("dSwell").innerHTML = `${it(sw)} <small>m</small>`;
   $("dSwellSay").textContent =
-    `da ${compass(cur.swellDir)} · ogni ${it(cur.swellPer)} s · ${100 - share}% del totale`;
+    `da ${compass(cur.swellDir)} · ${it(cur.swellPer)} s · ${100 - share}% del totale`;
   $("dSST").innerHTML = `${it(cur.sst)} <small>°C</small>`;
 }
 
@@ -367,7 +422,7 @@ export function renderDetails(D) {
 export async function renderCompare(cands, notesGetter) {
   const selA = $("cmpA"), selB = $("cmpB");
   const prevA = selA.value, prevB = selB.value;
-  const opts = cands.map(l => `<option value="${l.id}">${l.label}</option>`).join("");
+  const opts = cands.map(l => `<option value="${esc(l.id)}">${esc(l.label)}</option>`).join("");
   selA.innerHTML = opts; selB.innerHTML = opts;
   if (prevA && cands.some(c => c.id === prevA)) selA.value = prevA;
   if (prevB && cands.some(c => c.id === prevB)) selB.value = prevB;
@@ -379,10 +434,15 @@ export async function renderCompare(cands, notesGetter) {
     if (!a || !b) return;
     const grid = $("cmpGrid"), verdict = $("verdict"), notes = $("cmpNotes");
 
-    const dataA = window.__cmpData && window.__cmpData[a.id] ? window.__cmpData[a.id] : null;
-    const dataB = window.__cmpData && window.__cmpData[b.id] ? window.__cmpData[b.id] : null;
+    const storeCmp = window.__cmpData || {};
+    const dataA = storeCmp[a.id];
+    const dataB = storeCmp[b.id];
     if (!dataA || !dataB) {
-      grid.innerHTML = `<p class="note">Caricamento dati per il confronto…</p>`;
+      const errA = dataA && dataA.__error;
+      const errB = dataB && dataB.__error;
+      grid.innerHTML = `<p class="note">${(errA || errB)
+        ? "Impossibile caricare i dati di confronto per una delle località."
+        : "Caricamento dati per il confronto…"}</p>`;
       return;
     }
 
@@ -391,25 +451,28 @@ export async function renderCompare(cands, notesGetter) {
       { who: "Onda",     va: dA.waveMax, vb: dB.waveMax, unit: " m",  lowerBetter: true,  dec: 1 },
       { who: "Vento",    va: dA.windMax, vb: dB.windMax, unit: " kn", lowerBetter: true,  dec: 0 },
       { who: "Raffiche", va: dA.gustMax, vb: dB.gustMax, unit: " kn", lowerBetter: true,  dec: 0 },
-      { who: "Acqua",    va: null,       vb: null,       unit: "",    lowerBetter: null,  dec: 1, curA: dataA.cur.sst, curB: dataB.cur.sst }
+      { who: "Acqua",    va: null,       vb: null,       unit: " °C", lowerBetter: null,  dec: 1, curA: dataA.cur.sst, curB: dataB.cur.sst }
     ];
 
     grid.innerHTML = rows.map(r => {
       const avg = arr => arr ? arr.filter(v => v != null).reduce((s, v) => s + v, 0) / arr.filter(v => v != null).length : null;
       const A = r.va ? avg(r.va) : r.curA, B = r.vb ? avg(r.vb) : r.curB;
-      let winner = "";
+      let winner = null, deltaTxt = "";
       if (A != null && B != null && A !== B) {
         const aWin = r.lowerBetter ? A < B : A > B;
         winner = aWin ? a : b;
+        const diff = Math.abs(A - B);
+        deltaTxt = `<div class="sub">Δ ${it(diff, r.dec)}${r.unit}</div>`;
       }
-      return `<div class="cmp-cell"><div class="who">${r.who}</div>
+      return `<div class="cmp-cell"><div class="who">${esc(r.who)}</div>
         <div class="val">${A != null ? it(A, r.dec) + r.unit : "—"}</div>
-        <div class="val" style="opacity:.55">${B != null ? it(B, r.dec) + r.unit : "—"}</div></div>
-        ${winner ? `<div class="cmp-cell win"><div class="who">${r.who} · migliore</div>
-          <div class="val">${winner.name}</div></div>` : ""}`;
+        <div class="val" style="opacity:.55">${B != null ? it(B, r.dec) + r.unit : "—"}</div>
+        ${deltaTxt}</div>
+        ${winner ? `<div class="cmp-cell win"><div class="who">${esc(r.who)} · delta</div>
+          <div class="val">${esc(winner.name)}</div></div>` : ""}`;
     }).join("");
 
-    verdict.innerHTML = `<b>In pratica:</b> vedi i valori affiancati: minore onda e vento = giorno più comodo.`;
+    verdict.innerHTML = `<b>Confronto:</b> valori medi su 7 giorni (temperatura acqua istantanea).`;
     if (notesGetter) {
       const na = notesGetter(a.id), nb = notesGetter(b.id);
       notes.innerHTML =
@@ -427,10 +490,14 @@ export async function renderCompare(cands, notesGetter) {
 export function showPhotos(photos) {
   const card = $("photosCard"), strip = $("photos");
   if (!photos || !photos.length) { card.style.display = "none"; strip.innerHTML = ""; return; }
-  strip.innerHTML = photos.map(p =>
+  const items = photos
+    .map(p => ({ src: safeUrl(p.src), page: safeUrl(p.page), credit: p.credit }))
+    .filter(p => p.src);
+  if (!items.length) { card.style.display = "none"; strip.innerHTML = ""; return; }
+  strip.innerHTML = items.map(p =>
     `<figure class="ph">
-       <img src="${p.src}" alt="Foto della località" loading="lazy" referrerpolicy="no-referrer">
-       <figcaption class="cap">${esc(p.credit)} · <a href="${p.page}" target="_blank" rel="noopener">fonte</a></figcaption>
+       <img src="${esc(p.src)}" alt="Foto della località" loading="lazy" referrerpolicy="no-referrer">
+       <figcaption class="cap">${esc(p.credit)}${p.page ? ` · <a href="${esc(p.page)}" target="_blank" rel="noopener">fonte</a>` : ""}</figcaption>
      </figure>`).join("");
   card.style.display = "block";
 }

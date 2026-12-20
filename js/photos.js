@@ -1,14 +1,26 @@
 /* Foto della località da Wikipedia e Wikimedia Commons, licenze libere.
    Strategia tutto-o-niente per località: se non si trova niente, la fascia
-   non appare (niente riquadri vuoti né immagini generiche). Attribuzione
-   obbligatoria in ogni didascalia. */
+   non appare. Attribuzione obbligatoria in ogni didascalia. */
+
+async function fetchJsonTimeout(url, ms = 10000) {
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(tm);
+  }
+}
 
 async function wpImage(lang, title) {
   const u = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
             `&prop=info|pageimages|imageinfo&inprop=url&piprop=original&titles=${encodeURIComponent(title)}`;
-  const r = await fetch(u);
-  if (!r.ok) return null;
-  const j = await r.json();
+  const j = await fetchJsonTimeout(u);
+  if (!j) return null;
   const pages = j.query && j.query.pages ? Object.values(j.query.pages) : [];
   for (const p of pages) {
     const src = p.original && p.original.source;
@@ -20,9 +32,8 @@ async function wpImage(lang, title) {
 async function wpSearch(lang, q) {
   const u = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*` +
             `&list=search&srlimit=1&srsearch=${encodeURIComponent(q)}`;
-  const r = await fetch(u);
-  if (!r.ok) return null;
-  const j = await r.json();
+  const j = await fetchJsonTimeout(u);
+  if (!j) return null;
   const hit = j.query && j.query.search && j.query.search[0];
   return hit ? hit.title : null;
 }
@@ -31,9 +42,8 @@ async function commons(q, limit = 4) {
   const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*` +
             `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=${limit}` +
             `&prop=imageinfo&iiprop=url|extmetadata|user&iiurlwidth=560`;
-  const r = await fetch(u);
-  if (!r.ok) return [];
-  const j = await r.json();
+  const j = await fetchJsonTimeout(u);
+  if (!j) return [];
   const pages = j.query && j.query.pages ? Object.values(j.query.pages) : [];
   const out = [];
   for (const p of pages) {
@@ -61,7 +71,7 @@ const cache = new Map();
 
 export async function fetchPhotos(loc) {
   if (!loc) return [];
-  const key = loc.lat.toFixed(3) + "," + loc.lon.toFixed(3);
+  const key = Number(loc.lat).toFixed(3) + "," + Number(loc.lon).toFixed(3);
   if (cache.has(key)) return cache.get(key);
 
   const found = [];
@@ -84,7 +94,7 @@ export async function fetchPhotos(loc) {
       if (found.length >= 4) break;
       found.push(c);
     }
-  } catch (e) { /* niente foto: fascia assente, nessun errore in vista */ }
+  } catch (e) { /* fascia assente in caso di errore */ }
 
   cache.set(key, found);
   return found;
