@@ -82,10 +82,24 @@ const Scene = (function () {
     return g;
   }
 
+  function shimmerSvg(cx, waveVal, gustVal, isNight) {
+    const p = ((Number(SP.moonPhase ?? 0.5) % 1) + 1) % 1;
+    const illum = (1 - Math.cos(2 * Math.PI * p)) / 2;
+    const phaseFactor = isNight ? (0.35 + illum * 0.65) : 1;
+    const spread = clamp(18 + waveVal * 16 + gustVal * 0.55, 18, 76);
+    const op = clamp((isNight ? 0.22 : 0.16) * phaseFactor, 0.05, 0.34);
+    const topHalf = 10 + waveVal * 4;
+    return `<polygon points="${(cx - topHalf).toFixed(1)},${HOR + 14} ${(cx + topHalf).toFixed(1)},${HOR + 14} ${(cx + spread).toFixed(1)},${H} ${(cx - spread).toFixed(1)},${H}" fill="url(#shimmerGrad)" opacity="${op.toFixed(2)}"/>`;
+  }
+
   function draw() {
     if (!svg) return;
-    const c = skyColors(), A = amp();
+    const c = skyColors(), A = amp(), dp = dayPhase();
+    const isNight = c.astro === "moon";
     const foamOp = Math.min(0.9, (SP.wave / 4) * 0.9 + 0.1) * wf();
+    const haloColor = isNight ? "#dceeff" : dp === "day" ? "#ffe39a" : "#ffb877";
+    const shimmerTop = isNight ? "#d8efff" : "#fff1c2";
+
     let s = `<defs>
       <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${c.a}"/><stop offset="100%" stop-color="${c.b}"/>
@@ -93,18 +107,40 @@ const Scene = (function () {
       <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${c.sea1}"/><stop offset="100%" stop-color="${c.sea2}"/>
       </linearGradient>
+      <radialGradient id="astroHalo" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${haloColor}" stop-opacity="0.38"/>
+        <stop offset="65%" stop-color="${haloColor}" stop-opacity="0.1"/>
+        <stop offset="100%" stop-color="${haloColor}" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="shimmerGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${shimmerTop}" stop-opacity="0.85"/>
+        <stop offset="100%" stop-color="${shimmerTop}" stop-opacity="0"/>
+      </linearGradient>
     </defs><rect width="${W}" height="${HOR + 20}" fill="url(#sky)"/>`;
-    if (c.astro === "moon") s += stars(7);
-    if (c.astro === "sun") s += `<circle cx="500" cy="34" r="14" fill="#f2b83c" opacity=".95"/>`;
+
+    if (isNight) s += stars(7);
+    if (c.astro === "sun") {
+      s += `<circle cx="500" cy="34" r="52" fill="url(#astroHalo)"/>`;
+      s += `<circle cx="500" cy="34" r="14" fill="#f2b83c" opacity=".95"/>`;
+    }
     if (c.astro === "sunlow") {
-      const dy = dayPhase() === "dawn" ? HOR - 16 : HOR - 4;
+      const dy = dp === "dawn" ? HOR - 16 : HOR - 4;
+      s += `<circle cx="430" cy="${dy}" r="58" fill="url(#astroHalo)"/>`;
       s += `<circle cx="430" cy="${dy}" r="17" fill="#ff9d54" opacity=".95"/>
             <ellipse cx="430" cy="${HOR}" rx="90" ry="12" fill="#ffb877" opacity=".35"/>`;
     }
-    if (c.astro === "moon") s += moonSvg(500, 34, 14, SP.moonPhase, c.a);
+    if (isNight) {
+      s += `<circle cx="500" cy="34" r="50" fill="url(#astroHalo)"/>`;
+      s += moonSvg(500, 34, 14, SP.moonPhase, c.a);
+    }
+
     s += `<path d="${wavePath(HOR - 8, 0.013, A * 0.55, 0)}" fill="url(#sea)" opacity=".5"/>`;
+    const astroX = c.astro === "sunlow" ? 430 : 500;
+    s += shimmerSvg(astroX, Number(SP.wave) || 0, Number(SP.gust) || 0, isNight);
     s += `<path d="${wavePath(HOR + 16, 0.017, A * 0.8, 2.1)}" fill="url(#sea)" opacity=".75"/>`;
     s += `<path d="${wavePath(HOR + 42, 0.023, A, 4.2)}" fill="url(#sea)"/>`;
+    s += `<path d="${wavePath(HOR + 42, 0.023, A, 4.2)}" fill="none" stroke="#bce3f5" stroke-width="1" opacity="0.22"/>`;
+
     if (foamOp > 0.05) {
       s += `<path d="${wavePath(HOR + 44, 0.023, A * 0.96, 4.2)}" fill="none" stroke="#ffffff"
             stroke-width="${(1 + SP.wave).toFixed(1)}" opacity="${foamOp.toFixed(2)}" stroke-linecap="round"/>`;
