@@ -15,8 +15,24 @@ import {
   renderToday, renderWeek, renderDetails, renderCompare, showPhotos,
   bindQButtons, bindTabs, cacheCoastPhrase, Scene
 } from "./render.js";
+import { readShareState, syncShareUrl, formatSpeed, formatTemp } from "./units.js";
+import { renderMarineSceneSVG, renderRoseSVG } from "./scene-pro.js";
+import {
+  updateOpenGraph,
+  renderUnitSwitch,
+  renderBestWindowBadge,
+  renderSpotMap,
+} from "./ui-pro.js";
 
 const $ = id => document.getElementById(id);
+
+const QUICK_SPOTS = [
+  { id: "leuca", name: "Santa Maria di Leuca", label: "Santa Maria di Leuca", lat: 39.795, lon: 18.363 },
+  { id: "otranto", name: "Otranto", label: "Otranto", lat: 40.147, lon: 18.491 },
+  { id: "gallipoli", name: "Gallipoli", label: "Gallipoli", lat: 40.055, lon: 17.997 },
+  { id: "palermo", name: "Palermo", label: "Palermo", lat: 38.116, lon: 13.361 },
+  { id: "trieste", name: "Trieste", label: "Trieste", lat: 45.649, lon: 13.776 },
+];
 
 /* ---------- località corrente: URL, memoria, default ---------- */
 function locFromUrl() {
@@ -44,6 +60,81 @@ function resolveInitialLoc() {
 }
 
 function rememberLoc(loc) { store.set("ma_last", loc); }
+
+function currentPane() {
+  return document.querySelector(".tab.active")?.dataset.pane || "today";
+}
+
+function showPane(pane) {
+  const valid = ["today", "week", "detail", "map"].includes(pane) ? pane : "today";
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.pane === valid));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("show", p.id === `pane-${valid}`));
+  const loc = currentLoc() || state.loc;
+  if (loc) {
+    syncShareUrl({
+      loc: loc.id,
+      name: loc.label || loc.name,
+      lat: loc.lat,
+      lon: loc.lon,
+      tab: valid,
+      h: state.hour ?? undefined,
+    });
+  }
+}
+
+function buildHourlyRows(D) {
+  const times = D.hourly?.time || [];
+  const wave = D.hourly?.wave || [];
+  const period = D.hourly?.period || [];
+  const gust = D.hourly?.gust || [];
+  return times.slice(0, 48).map((t, i) => ({
+    time: String(t).slice(5, 16).replace("T", " "),
+    waveM: Number(wave[i] ?? D.cur?.wave ?? 1),
+    periodS: Number(period[i] ?? D.cur?.period ?? 6),
+    gustKn: Number(gust[i] ?? D.cur?.gust ?? 14),
+  }));
+}
+
+function renderProExtras(D, hourIdx = null) {
+  const cur = D?.cur || {};
+  const idx = hourIdx ?? 0;
+  const waveM = Number(D?.hourly?.wave?.[idx] ?? cur.wave ?? 1.1);
+  const gustKn = Number(D?.hourly?.gust?.[idx] ?? cur.gust ?? 14);
+  const swellDeg = Number(cur.swellDir ?? cur.waveDir ?? 115);
+  const windDeg = Number(cur.windDir ?? 90);
+  const swellPeriod = Number(cur.swellPeriod ?? cur.period ?? 7.5);
+  const windKn = Number(cur.wind ?? 12);
+  const hour = state.hour ?? new Date().getHours();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+
+  const scenePro = $("scenePro");
+  if (scenePro) {
+    scenePro.innerHTML = renderMarineSceneSVG({
+      hour,
+      waveM,
+      gustKn,
+      reducedMotion,
+    });
+  }
+
+  const rosePro = $("rosePro");
+  if (rosePro) {
+    rosePro.innerHTML = renderRoseSVG({ swellDeg, windDeg, swellPeriod, windKn });
+  }
+
+  const bestWin = $("bestWindowPro");
+  if (bestWin) {
+    renderBestWindowBadge(bestWin, buildHourlyRows(D));
+  }
+
+  const loc = currentLoc() || state.loc;
+  if (loc) {
+    updateOpenGraph({
+      title: `Il Mare Adesso · ${loc.label || loc.name}`,
+      description: `Onda ${waveM.toFixed(1)} m · Vento ${formatSpeed(windKn)} · Temp ${formatTemp(Number(cur.air ?? NaN))}`,
+    });
+  }
+}
 
 /* ---------- caricamento di una località ---------- */
 let loadSeq = 0;
@@ -75,9 +166,10 @@ async function loadLocation(loc, { fromUrl = false } = {}) {
         "Nessun valore marino disponibile per questo punto (possibile area interna o non coperta).";
     }
 
-    renderToday(D, null);
+    renderToday(D, state.hour);
     renderWeek(D);
     renderDetails(D);
+    renderProExtras(D, state.hour);
 
     analyseCoast(loc, D.cur.waveDir).then(c => {
       if (seq !== loadSeq) return;
@@ -139,12 +231,27 @@ function initSlider() {
     if (!state.data) return;
     state.hour = +sl.value;
     renderToday(state.data, state.hour);
+    renderProExtras(state.data, state.hour);
+    const loc = currentLoc() || state.loc;
+    if (loc) {
+      syncShareUrl({
+        loc: loc.id,
+        name: loc.label || loc.name,
+        lat: loc.lat,
+        lon: loc.lon,
+        tab: currentPane(),
+        h: state.hour,
+      });
+    }
   });
   sl.addEventListener("change", () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       state.hour = null;
-      if (state.data) renderToday(state.data, null);
+      if (state.data) {
+        renderToday(state.data, null);
+        renderProExtras(state.data, null);
+      }
     }, 8000);
   });
 }
@@ -154,13 +261,14 @@ function initShare() {
   $("btnShare").addEventListener("click", () => {
     const loc = currentLoc();
     if (!loc) return;
-    const params = new URLSearchParams({
+    const url = syncShareUrl({
       loc: loc.id,
       name: loc.label || loc.name,
-      lat: String(loc.lat),
-      lon: String(loc.lon)
+      lat: loc.lat,
+      lon: loc.lon,
+      tab: currentPane(),
+      h: state.hour ?? undefined,
     });
-    const url = location.origin + location.pathname + "?" + params.toString();
     if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
     const t = $("toast");
     t.classList.add("on");
@@ -190,6 +298,37 @@ async function start() {
   await initNotesBridge();
   renderFavorites();
 
+  const unitSlot = $("unitSwitchSlot");
+  if (unitSlot) {
+    renderUnitSwitch(unitSlot, () => {
+      if (state.data) {
+        renderToday(state.data, state.hour);
+        renderProExtras(state.data, state.hour);
+      }
+    });
+  }
+
+  const mapSlot = $("spotMapPro");
+  if (mapSlot) {
+    renderSpotMap(mapSlot, QUICK_SPOTS, (spot) => {
+      showPane("today");
+      document.dispatchEvent(new CustomEvent("locchosen", { detail: spot }));
+    });
+  }
+
+  const shareState = readShareState();
+  if (shareState.h !== null) {
+    state.hour = shareState.h;
+    if ($("hourSlider")) $("hourSlider").value = String(shareState.h);
+  }
+  const tabMap = { oggi: "today", settimana: "week", dettagli: "detail", mappa: "map" };
+  const initialPane = tabMap[shareState.tab] || "today";
+  showPane(initialPane);
+
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => showPane(btn.dataset.pane));
+  });
+
   document.addEventListener("locchosen", e => {
     state.hour = null;
     loadLocation(e.detail);
@@ -198,7 +337,10 @@ async function start() {
     if (e.detail && e.detail.seq !== loadSeq) return;
     if (state.data) $("coastSay").textContent = coastPhrase();
   });
-  document.addEventListener("themechange", () => Scene.setTheme());
+  document.addEventListener("themechange", () => {
+    Scene.setTheme();
+    if (state.data) renderProExtras(state.data, state.hour);
+  });
 
   const loc = resolveInitialLoc();
   await loadLocation(loc, { fromUrl: new URLSearchParams(location.search).has("loc") });

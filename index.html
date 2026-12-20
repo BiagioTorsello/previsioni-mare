@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Il Mare Adesso · previsioni del mare per la località che vuoi</title>
 <meta name="description" content="Previsioni del mare, onde, vento e cielo per la località che vuoi. Dati Open-Meteo, gratis e senza registrazione.">
+<meta name="theme-color" content="#102235">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7fa8'/%3E%3Cpath d='M4 20c3-3 5-3 8 0s5 3 8 0 5-3 8 0' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M4 26c3-3 5-3 8 0s5 3 8 0 5-3 8 0' stroke='%23fff' stroke-opacity='.55' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
 <meta property="og:title" content="Il Mare Adesso">
 <meta property="og:description" content="Previsioni del mare per la località che vuoi: onde, vento, cielo. Dati Open-Meteo.">
+<meta property="og:url" content="https://biagiotorsello.github.io/previsioni-mare/">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -30,6 +34,7 @@
       <p>previsioni del mare per la località che vuoi · dati Open-Meteo</p>
     </div>
     <div class="acts">
+      <div id="unitSwitchSlot" aria-label="Unità di misura"></div>
       <button class="share-btn" id="btnShare" title="Copia il link a questa località">🔗 copia link</button>
       <button class="theme-btn" id="btnTheme" title="Cambia tema chiaro o scuro">☀️</button>
     </div>
@@ -50,6 +55,7 @@
   <button class="tab active" data-pane="today">Oggi</button>
   <button class="tab" data-pane="week">Settimana</button>
   <button class="tab" data-pane="detail">Dettagli</button>
+  <button class="tab" data-pane="map">Mappa</button>
 </nav>
 
 <!-- ================= OGGI ================= -->
@@ -62,6 +68,7 @@
 
     <svg class="heroscene" id="scene" viewBox="0 0 600 170" preserveAspectRatio="none"
          role="img" aria-label="Illustrazione animata del mare attuale"></svg>
+    <div id="scenePro" class="scene-pro" aria-label="Arco astronomico e riflesso mare"></div>
     <p class="heronote" id="heroNote"></p>
 
     <div class="timeslider">
@@ -90,6 +97,8 @@
 
   <div class="card">
     <h2>Il mare in dettaglio</h2>
+    <div id="bestWindowPro" class="note" style="margin-bottom:10px"></div>
+    <div id="rosePro" style="margin-bottom:14px"></div>
     <div class="grid">
 
       <div class="tile" id="tileWave">
@@ -296,6 +305,15 @@
     <h2>Maree</h2>
     <p class="note">Nel Mediterraneo l'escursione è di poche decine di centimetri e Open-Meteo non fornisce tavole di
     marea. Per i valori esatti: Istituto Idrografico della Marina / ISPRA, o un servizio dedicato.</p>
+  </div>
+</section>
+
+<!-- ================= MAPPA ================= -->
+<section class="pane" id="pane-map">
+  <div class="card">
+    <h2>Selettore spot costieri</h2>
+    <p class="note">Clicca su un punto per caricare subito le previsioni di quella località.</p>
+    <div id="spotMapPro"></div>
   </div>
 </section>
 

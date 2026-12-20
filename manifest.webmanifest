@@ -1,0 +1,19 @@
+{
+  "name": "Il Mare Adesso",
+  "short_name": "Mare Adesso",
+  "description": "Previsioni marine, fase lunare, direzione onde e finestre migliori.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1724",
+  "theme_color": "#102235",
+  "lang": "it",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230b2538'/%3E%3Cpath d='M12 78 Q38 62 64 78 T116 78 L116 128 L12 128 Z' fill='%23177fa6'/%3E%3Ccircle cx='86' cy='42' r='16' fill='%23f7ecc8'/%3E%3C/svg%3E",
+      "sizes": "128x128",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
